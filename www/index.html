@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Consultas de FTTH AM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="bridge.js"></script><script src="xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#14202b;--mu:#5d6b78;--bd:#dde3e9;--ac:#0b6bcb;--ac2:#e6f0fb;--ok:#14803c;--wr:#b45309;--er:#b42318;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161c;--card:#19222b;--tx:#e8edf2;--mu:#9aa8b5;--bd:#2b3743;--ac:#5aa7ff;--ac2:#16263a;--ok:#4cc27a;--wr:#f0a95a;--er:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10161c;--card:#19222b;--tx:#e8edf2;--mu:#9aa8b5;--bd:#2b3743;--ac:#5aa7ff;--ac2:#16263a;--ok:#4cc27a;--wr:#f0a95a;--er:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--card);z-index:10}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--card);border-bottom:1px solid var(--bd);padding:10px 12px;z-index:5}
+h1{font-size:17px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1 small{font-weight:400;color:var(--mu);font-size:12px}
+input,select,button,textarea{font:inherit;color:var(--tx)}
+input[type=search],input[type=text],select{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg)}
+.row{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.row>*{flex:1 1 30%;min-width:0}
+button{border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:9px 12px;cursor:pointer}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
+button.d{color:var(--er);border-color:var(--er)}
+main{padding:10px 12px 90px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.card b{display:block;overflow-wrap:anywhere}.card .s{color:var(--mu);font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{background:var(--ac2);color:var(--ac);border-radius:20px;padding:2px 9px;font-size:12px}
+.chip.e{background:transparent;border:1px solid var(--wr);color:var(--wr)}
+.empty{text-align:center;color:var(--mu);padding:30px 10px}
+.empty h2{color:var(--tx);font-size:18px}.empty ol{text-align:left;display:inline-block}
+#st{font-size:13px;color:var(--mu);margin:2px 0 8px}
+#sheet,#lsheet,#msheet{position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;display:none;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+#sheet .in,#lsheet .in,#msheet .in{max-width:760px;margin:0 auto;padding:12px 12px 100px}
+label{display:block;font-size:12px;color:var(--mu);margin:10px 0 3px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--bd);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;max-width:760px;margin:0 auto}
+.bar>*{flex:1}
+.msg{font-size:13px;margin-top:8px;color:var(--wr)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#cv{width:100%;height:calc(100vh - 230px);min-height:260px;background:var(--card);border:1px solid var(--bd);border-radius:12px;touch-action:none;display:block}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mu)}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>📡 Consultas de FTTH AM</span><small id="cnt"></small></h1>
+  <input type="search" id="q" placeholder="Buscar: GPON ID, rua, CEP, CDOE, OLT…" autocomplete="off">
+  <div class="row"><select id="fe"></select><select id="fb"></select><select id="fo"></select><select id="fp"><option value="">Situação</option><option value="cheia">CDOE ≥ 80% ocupada</option><option value="livre">CDOE ≤ 25% ocupada</option><option value="pend">Pendência de cadastro</option><option value="dup">Porta duplicada</option></select></div>
+  <div class="row">
+    <label class="chk" style="margin:0;flex:1 1 40%"><input type="checkbox" id="fd"> Só editados</label>
+    <button id="bn">+ Novo</button><button id="bm">🗺️ Mapa</button><button id="bi">Importar</button><button id="bx">Exportar</button>
+  </div>
+  <input type="file" id="file" accept=".csv,.xlsx,.xls" hidden>
+</header>
+<main>
+  <div id="st"></div>
+  <div id="list"></div>
+  <div class="row"><button id="more" style="display:none">Mostrar mais</button></div>
+</main>
+
+<div id="sheet"><div class="in">
+  <h1><span id="sh">Registro</span><button id="x">Fechar</button></h1>
+  <div id="form"></div>
+  <div class="msg" id="fm"></div>
+</div>
+<div class="bar"><button class="d" id="del">Excluir</button><button class="p" id="save">Salvar</button></div></div>
+
+<div id="lsheet"><div class="in">
+  <h1><span id="lt">Local</span><button id="lx">Fechar</button></h1>
+  <button class="p" id="lg" style="width:100%;margin-top:6px">📡 GPS automático</button>
+  <label for="lp">Ou cole o link ou as coordenadas do Google Maps</label>
+  <div class="row" style="margin-top:0"><input type="text" id="lp" placeholder="Link do Maps ou -3.10, -60.02" style="flex:3 1 55%" autocomplete="off"><button id="lpb" style="flex:1 1 25%">📋 Colar</button></div>
+  <div style="font-size:12px;color:var(--mu);margin-top:4px">No Maps, toque e segure o ponto, copie as coordenadas e cole aqui. Também dá para digitar abaixo.</div>
+  <div class="g2"><div><label for="la">Latitude</label><input type="text" id="la" inputmode="decimal"></div><div><label for="ln">Longitude</label><input type="text" id="ln" inputmode="decimal"></div></div>
+  <label for="le">Endereço manual</label><input type="text" id="le">
+  <label for="lb">Observação</label><input type="text" id="lb">
+  <div class="msg" id="lm"></div>
+  <div class="row"><button id="lgo">🗺️ Ver no Maps</button><button class="p" id="lnav">🧭 Navegar</button></div>
+</div><div class="bar"><button class="d" id="ldel">Remover</button><button class="p" id="lsave">Salvar</button></div></div>
+
+<div id="msheet"><div class="in">
+  <h1><span>🗺️ CDOE/CEOS</span><button id="mx">Fechar</button></h1>
+  <canvas id="cv"></canvas>
+  <div id="mm" style="font-size:13px;color:var(--mu);margin:6px 0"></div>
+  <div class="row"><button id="mz1">＋</button><button id="mz2">－</button><button id="mf">Ajustar</button><button id="mex">Exportar locais</button></div>
+  <div id="mi" class="card" style="display:none;cursor:default;margin-top:8px"></div>
+</div></div>
+
+<script>
+(function(){
+  const save=async({filename,data})=>{
+    if(window.NB){await NB.salvar(filename,await data.text());return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  };
+  window.claude={use:async n=>n==='downloads'?{save}:null};
+  window.abrirUrl=u=>window.NB?NB.abrir(u):window.open(u);
+  if(window.NB&&NB.gps)Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition:(ok,er)=>NB.gps().then(ok,e=>er({code:/denied|negad/i.test((e&&e.message)||'')?1:2}))}});
+})();
+</script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const F=[['g','GPON ID','PROCV_GPONID'],['l','Logradouro','Logradouro'],['b','Bairro','Bairro'],['cep','CEP','CEP'],['s','Segmento','Segmento'],['op','Operadora','companyId'],['pr','Produto','Product'],['e','Estação abastecedora','Sigla Est. Abastecedora'],['o','OLT','OLT'],['po','Porta física da OLT','Porta física da OLT'],['ont','ONT-ID','ONT-ID'],['cp','Cabo primário','Cabo primário'],['ce','CEOS','PROCV_CEOS'],['cs','Cabo secundário','Cabo secundário CEOS'],['cd','CDOE/I','CDOE/I'],['pc','Porta CDOE/I','Porta CDOE/I']];
+let R=[],K=[],V=[],N=40,cur=-1,db=null,timer;
+
+function openDB(){return new Promise((ok,no)=>{try{const q=indexedDB.open('netwin_am',3);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('rows'))d.createObjectStore('rows',{keyPath:'id'});if(!d.objectStoreNames.contains('loc'))d.createObjectStore('loc',{keyPath:'k'});if(!d.objectStoreNames.contains('cdoe'))d.createObjectStore('cdoe',{keyPath:'k'})};q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}catch(e){no(e)}})}
+function bulk(rows){return new Promise((ok,no)=>{const t=db.transaction('rows','readwrite'),s=t.objectStore('rows');s.clear();for(const r of rows)s.put(r);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
+function put(r){if(!db)return;try{db.transaction('rows','readwrite').objectStore('rows').put(r)}catch(e){}}
+function rm(id){if(!db)return;try{db.transaction('rows','readwrite').objectStore('rows').delete(id)}catch(e){}}
+function getAll(){return new Promise((ok,no)=>{const q=db.transaction('rows').objectStore('rows').getAll();q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}
+
+const key=r=>(r.g+' '+r.l+' '+r.cep+' '+r.cd+' '+r.o+' '+r.b+' '+r.ce+' '+r.cs).toLowerCase();
+function rebuild(){K=R.map(key);stats();fill();apply()}
+function fill(){
+  const u=k=>[...new Set(R.map(r=>r[k]).filter(Boolean))].sort();
+  const set=(id,t,k)=>{const el=$(id),v=el.value;el.innerHTML='<option value="">'+t+'</option>'+u(k).map(x=>'<option>'+esc(x)+'</option>').join('');el.value=v};
+  set('#fe','Estação','e');set('#fb','Bairro','b');set('#fo','Operadora','op');
+}
+function apply(){
+  const q=$('#q').value.toLowerCase().trim().split(/\s+/).filter(Boolean),e=$('#fe').value,b=$('#fb').value,o=$('#fo').value,p=$('#fp').value,ed=$('#fd').checked;
+  V=[];
+  for(let i=0;i<R.length;i++){const r=R[i];if(e&&r.e!==e)continue;if(b&&r.b!==b)continue;if(o&&r.op!==o)continue;if(ed&&!r.ed)continue;if(p&&!sit(r,p))continue;let ok=true;for(const t of q)if(!K[i].includes(t)){ok=false;break}if(ok)V.push(i)}
+  N=40;render();
+}
+function render(){
+  const n=R.filter(r=>r.ed).length;
+  $('#cnt').textContent=R.length?R.length.toLocaleString('pt-BR')+' registros · '+n+' editados':'';
+  if(!R.length){$('#list').innerHTML='<div class="empty"><h2>Nenhum dado carregado</h2><ol><li>Baixe o arquivo <b>NETWIN_AM_app.csv</b> enviado no chat</li><li>Toque em <b>Importar</b> e escolha o arquivo</li><li>Importe também <b>NETWIN_AM_cdoe_esquematico.csv</b> (endereço, capacidade e caminho das CDOEs)</li></ol><p>Os dados ficam salvos no próprio aparelho.</p></div>';$('#more').style.display='none';$('#st').textContent='';return}
+  $('#st').textContent=V.length.toLocaleString('pt-BR')+' resultado(s)';
+  $('#list').innerHTML=V.slice(0,N).map(i=>{const r=R[i];return '<div class="card" data-i="'+i+'"><b>'+esc(r.l||'(sem endereço)')+'</b><div class="s">'+esc(r.b)+(r.cep?' · CEP '+esc(r.cep):'')+'</div><div class="chips"><span class="chip">'+esc(r.g)+'</span><span class="chip">'+esc(r.cd)+' / porta '+esc(r.pc)+'</span><span class="chip">'+esc(r.o)+'</span>'+occChip(r)+(LOC.has(lkey('CDOE',r.e,r.cd))?'<span class="chip">📍 CDOE</span>':'')+(r.ed?'<span class="chip e">editado</span>':'')+'</div></div>'}).join('')||'<div class="empty">Nada encontrado.</div>';
+  $('#more').style.display=V.length>N?'':'none';
+}
+
+function openSheet(i){
+  cur=i;const r=i>=0?R[i]:{};
+  $('#sh').textContent=i>=0?'Editar registro':'Novo registro';
+  $('#del').style.display=i>=0?'':'none';$('#del').textContent='Excluir';$('#fm').textContent='';
+  $('#form').innerHTML=F.map(([k,l])=>'<label for="f_'+k+'">'+l+'</label><input type="text" id="f_'+k+'" value="'+esc(r[k]||'')+'">').join('')+(r.ed?'<div class="s" style="color:var(--mu);margin-top:10px;font-size:12px">Última edição: '+esc(new Date(r.ed).toLocaleString('pt-BR'))+'</div>':'');
+  $('#form').insertAdjacentHTML('beforeend',(i>=0?ficha(r):'')+'<div class="row" style="margin-top:14px"><button type="button" id="lc">📍 Local da CDOE</button><button type="button" id="lo">📍 Local da CEOS</button></div><div class="row"><button type="button" class="p" id="nv">🧭 Navegar até a CDOE</button></div>');
+  $('#lc').onclick=()=>openLoc('CDOE',$('#f_e').value.trim(),$('#f_cd').value.trim());
+  $('#lo').onclick=()=>openLoc('CEOS','',$('#f_ce').value.trim());
+  $('#nv').onclick=()=>{
+    const e=$('#f_e').value.trim(),c=$('#f_cd').value.trim(),l=LOC.get(lkey('CDOE',e,c)),f=CD.get(ck(e,c));
+    const t=l&&l.lat!=null?l.lat+','+l.lng:(l&&l.end)||(f&&f.end)||'';
+    if(!t){$('#fm').textContent='Esta CDOE ainda não tem localização nem endereço. Use o botão 📍 para registrar.';return}
+    ir(navUrl(t));
+  };
+  $('#sheet').style.display='block';$('#sheet').scrollTop=0;
+}
+function closeSheet(){$('#sheet').style.display='none';cur=-1}
+function saveRow(){
+  const v={};F.forEach(([k])=>v[k]=$('#f_'+k).value.trim());
+  if(!v.g){$('#fm').textContent='Informe o GPON ID.';return}
+  if(cur>=0){Object.assign(R[cur],v,{ed:new Date().toISOString()});put(R[cur])}
+  else{const id=R.reduce((m,r)=>Math.max(m,r.id),0)+1;const r=Object.assign({id},v,{ed:new Date().toISOString()});R.push(r);put(r)}
+  closeSheet();rebuild();
+}
+
+/* Ficha da CDOE (esquemático) */
+let CD=new Map(),CN=new Map(),PD=new Set();
+const ck=(e,c)=>e+'|'+c;
+function getCD(){return new Promise((ok,no)=>{const r=db.transaction('cdoe').objectStore('cdoe').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function stats(){
+  CN=new Map();PD=new Set();const pc=new Map();
+  for(const r of R){const k=ck(r.e,r.cd);CN.set(k,(CN.get(k)||0)+1);const p=k+'|'+r.pc;pc.set(p,(pc.get(p)||0)+1)}
+  for(const [p,n] of pc)if(n>1)PD.add(p);
+}
+function sit(r,p){
+  const k=ck(r.e,r.cd),c=CD.get(k),n=CN.get(k)||0;
+  if(p==='dup')return PD.has(k+'|'+r.pc);
+  if(!CD.size)return false;
+  if(p==='pend')return !c||c.st!=='Em Serviço';
+  if(!c||!c.cap)return false;
+  return p==='cheia'?n/c.cap>=0.8:n/c.cap<=0.25;
+}
+function occChip(r){
+  const k=ck(r.e,r.cd),c=CD.get(k);if(!c||!c.cap)return '';
+  return '<span class="chip">'+(CN.get(k)||0)+'/'+c.cap+' portas</span>'+(c.st&&c.st!=='Em Serviço'?'<span class="chip e">'+esc(c.st)+'</span>':'');
+}
+function ficha(r){
+  const k=ck(r.e,r.cd),c=CD.get(k),box=h=>'<div class="card" style="cursor:default;margin-top:12px">'+h+'</div>';
+  if(!c)return CD.size?box('<b>CDOE fora do esquemático</b><div class="s">Não encontrada no arquivo do esquemático importado.</div>'):'';
+  const n=CN.get(k)||0,row=(a,b)=>b?'<div class="s">'+a+': '+esc(b)+'</div>':'';
+  return box('<b>Ficha da CDOE '+esc(c.cd)+' · '+esc(c.e)+'</b>'+row('Endereço',c.end)+row('Status do cadastro',c.st)+row('Estado do projeto',c.pj)
+    +(c.cap?row('Ocupação',n+' de '+c.cap+' portas ('+Math.round(n/c.cap*100)+'%), livres: '+Math.max(c.cap-n,0)+' (estimativa)'):'')
+    +row('Splitters da CDOE',c.sp)+row('Caminho','OLT '+(c.olt||'?')+' → PON '+(c.pon||'?')+' → cabo primário '+(c.cp||'?')+' → CEOS '+(c.ceos||'?')+' → splitter CEOS '+(c.sc||'?')+' → cabo secundário '+(c.cs||'?')));
+}
+async function importCDOE(head,body){
+  const H={};head.forEach((h,j)=>H[String(h).trim()]=j);
+  const M={e:'Estação',cd:'CDOE',end:'Endereço',ceos:'CEOS',olt:'OLT',pon:'PON',cp:'Cabo primário',cs:'Cabo secundário',sc:'Splitter CEOS',sp:'Splitters CDOE',cap:'Capacidade',st:'Status cadastro',pj:'Estado do projeto'};
+  const out=[];
+  for(const b of body){if(b.length<3)continue;const c={};for(const k in M){const v=H[M[k]]==null?'':b[H[M[k]]];c[k]=v==null?'':String(v).trim()}c.cap=parseInt(c.cap)||0;c.k=ck(c.e,c.cd);out.push(c)}
+  CD=new Map(out.map(c=>[c.k,c]));
+  let msg=out.length.toLocaleString('pt-BR')+' CDOEs importadas do esquemático.';
+  if(db){try{await new Promise((ok,no)=>{const t=db.transaction('cdoe','readwrite'),s=t.objectStore('cdoe');s.clear();for(const c of out)s.put(c);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){msg+=' Não foi possível salvar no aparelho; vale só nesta sessão.'}}
+  apply();$('#st').textContent=msg;
+}
+
+/* Locais (CDOE/CEOS) */
+let LOC=new Map(),lcur=null,larm=false;
+const lkey=(t,e,n)=>t==='CDOE'?'CDOE|'+e+'|'+n:'CEOS|'+n;
+function lput(l){if(!db)return;try{db.transaction('loc','readwrite').objectStore('loc').put(l)}catch(e){}}
+function ldel(k){if(!db)return;try{db.transaction('loc','readwrite').objectStore('loc').delete(k)}catch(e){}}
+function getLoc(){return new Promise((ok,no)=>{const r=db.transaction('loc').objectStore('loc').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function openLoc(t,e,n){
+  if(!n||(t==='CDOE'&&!e)){$('#fm').textContent='Preencha '+(t==='CDOE'?'a estação e a CDOE/I':'a CEOS')+' antes.';return}
+  const k=lkey(t,e,n);lcur=LOC.get(k)||{k,t,e,n};larm=false;lorg='';$('#lp').value='';
+  $('#lt').textContent=(t==='CDOE'?'CDOE ':'CEOS ')+n+(e?' · '+e:'');
+  $('#la').value=lcur.lat==null?'':lcur.lat;$('#ln').value=lcur.lng==null?'':lcur.lng;$('#le').value=lcur.end||(t==='CDOE'&&CD.get(ck(e,n))?CD.get(ck(e,n)).end:'')||'';$('#lb').value=lcur.obs||'';
+  $('#lm').textContent=lcur.ed?'Atualizado em '+new Date(lcur.ed).toLocaleString('pt-BR'):'Ainda sem localização.'+($('#le').value?' Endereço sugerido pelo esquemático; confirme com o GPS no local.':'');
+  $('#ldel').style.display=LOC.has(k)?'':'none';$('#ldel').textContent='Remover';$('#lsheet').style.display='block';
+}
+$('#lg').onclick=()=>{
+  const m=$('#lm');if(!navigator.geolocation){m.textContent='GPS indisponível neste navegador. Digite as coordenadas.';return}
+  m.textContent='Obtendo posição…';
+  navigator.geolocation.getCurrentPosition(p=>{lorg='gps';$('#la').value=p.coords.latitude.toFixed(6);$('#ln').value=p.coords.longitude.toFixed(6);m.textContent='Posição obtida (precisão de cerca de '+Math.round(p.coords.accuracy)+' m). Toque em Salvar.'},er=>{m.textContent='Não foi possível usar o GPS ('+(er.code===1?'permissão negada':'indisponível')+'). Abra o app no Chrome ou digite as coordenadas.'},{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+};
+const lnum=s=>parseFloat(String(s).replace(',','.'));
+let lorg='';
+function lerCoord(t){
+  t=String(t||'').trim();if(!t)return null;
+  try{t=decodeURIComponent(t)}catch(e){}
+  if(/goo\.gl|maps\.app/i.test(t))return {err:'Link curto não pode ser lido aqui. Abra-o no Maps e copie as coordenadas ou o link completo.'};
+  let m=t.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)||t.match(/[?&](?:q|query|ll|destination|center)=(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/)||t.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if(m)return {lat:+m[1],lng:+m[2]};
+  const D=t.match(/(\d+)\s*[°º]\s*(\d+)?\s*['′’]?\s*([\d.,]+)?\s*["″”]?\s*([NSLEOW])[\s,;]+(\d+)\s*[°º]\s*(\d+)?\s*['′’]?\s*([\d.,]+)?\s*["″”]?\s*([NSLEOW])/i);
+  if(D){const cv=(d,mi,s,h)=>{const v=+d+(+(mi||0))/60+lnum(s||0)/3600;return /[SWO]/i.test(h)?-v:v};return {lat:cv(D[1],D[2],D[3],D[4]),lng:cv(D[5],D[6],D[7],D[8])}}
+  m=t.match(/^\(?\s*(-?\d+(?:[.,]\d+)?)\s*[;,\s]\s*(-?\d+(?:[.,]\d+)?)\s*\)?$/);
+  if(m)return {lat:lnum(m[1]),lng:lnum(m[2])};
+  return null;
+}
+function aplicarCol(t,org){
+  const c=lerCoord(t),m=$('#lm');
+  if(!c){m.textContent='Não encontrei coordenadas nesse texto.';return false}
+  if(c.err){m.textContent=c.err;return false}
+  if(!isFinite(c.lat)||!isFinite(c.lng)||Math.abs(c.lat)>90||Math.abs(c.lng)>180||(!c.lat&&!c.lng)){m.textContent='Coordenadas inválidas.';return false}
+  $('#la').value=c.lat.toFixed(6);$('#ln').value=c.lng.toFixed(6);lorg=org;m.textContent='Coordenadas lidas do Maps. Confira e toque em Salvar.';return true;
+}
+$('#lp').addEventListener('input',()=>{const t=$('#lp').value;if(t.trim().length>=6)aplicarCol(t,'maps')});
+$('#lpb').onclick=async()=>{
+  try{const t=await navigator.clipboard.readText();$('#lp').value=t;if(!t.trim())$('#lm').textContent='A área de transferência está vazia.';else aplicarCol(t,'maps')}
+  catch(e){$('#lm').textContent='O navegador não permitiu ler a área de transferência. Cole no campo ao lado.'}
+};
+['#la','#ln'].forEach(s=>$(s).addEventListener('input',()=>{lorg='manual'}));
+$('#lgo').onclick=()=>{const a=lnum($('#la').value),b=lnum($('#ln').value),t=isFinite(a)&&isFinite(b)?a+','+b:$('#le').value.trim();if(t)abrirUrl('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(t))};
+const ir=u=>(window.abrirUrl?abrirUrl(u):window.open(u));
+const navUrl=t=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(t);
+$('#lnav').onclick=()=>{
+  const a=lnum($('#la').value),b=lnum($('#ln').value),t=isFinite(a)&&isFinite(b)?a+','+b:$('#le').value.trim();
+  if(!t){$('#lm').textContent='Informe coordenadas ou endereço para navegar.';return}
+  ir(navUrl(t));
+};
+$('#lsave').onclick=()=>{
+  const a=lnum($('#la').value),b=lnum($('#ln').value),end=$('#le').value.trim(),ok=isFinite(a)&&isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180;
+  if(!ok&&!end){$('#lm').textContent='Informe coordenadas válidas ou um endereço.';return}
+  const mud=ok&&(lcur.lat!==a||lcur.lng!==b);let obs=$('#lb').value.trim();if(mud&&/aproximad/i.test(obs))obs='';
+  Object.assign(lcur,{lat:ok?a:null,lng:ok?b:null,end,obs,org:mud?(lorg||'manual'):lcur.org,ed:new Date().toISOString()});
+  LOC.set(lcur.k,lcur);lput(lcur);$('#lsheet').style.display='none';apply();
+};
+$('#ldel').onclick=()=>{
+  if(!larm){larm=true;$('#ldel').textContent='Toque de novo para confirmar';return}
+  LOC.delete(lcur.k);ldel(lcur.k);$('#lsheet').style.display='none';apply();
+};
+$('#lx').onclick=()=>{$('#lsheet').style.display='none'};
+
+/* Mapa (pontos sem mapa-base: os blocos de mapa externos não carregam nesta página) */
+let M={cx:0,cy:0,s:1,pts:[],sel:null,l0:0},dr=null;
+const pr=l=>[l.lng*Math.cos(M.l0),-l.lat];
+function fit(){
+  const p=M.pts;if(!p.length)return;
+  M.l0=p.reduce((a,l)=>a+l.lat,0)/p.length*Math.PI/180;
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const l of p){const [x,y]=pr(l);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  const cv=$('#cv');M.cx=(x0+x1)/2;M.cy=(y0+y1)/2;M.s=Math.min(cv.width/Math.max(x1-x0,1e-4),cv.height/Math.max(y1-y0,1e-4))*0.8;
+}
+function draw(){
+  const cv=$('#cv'),c=cv.getContext('2d'),st=getComputedStyle(document.documentElement),d=devicePixelRatio||1;
+  c.clearRect(0,0,cv.width,cv.height);c.font=(11*d)+'px system-ui';
+  for(const l of M.pts){const [x,y]=pr(l),px=cv.width/2+(x-M.cx)*M.s,py=cv.height/2+(y-M.cy)*M.s;if(px<-20||py<-20||px>cv.width+20||py>cv.height+20)continue;
+    c.beginPath();c.arc(px,py,(l===M.sel?8:5)*d,0,7);const col=st.getPropertyValue(l.t==='CDOE'?'--ac':'--wr').trim();if(/aproximad/i.test(l.obs||'')){c.lineWidth=2*d;c.strokeStyle=col;c.stroke()}else{c.fillStyle=col;c.fill()}
+    if(l===M.sel||M.pts.length<40){c.fillStyle=st.getPropertyValue('--tx').trim();c.fillText(l.n,px+8*d,py-6*d)}}
+}
+function info(){
+  const el=$('#mi'),l=M.sel;if(!l){el.style.display='none';return}
+  el.style.display='block';
+  el.innerHTML='<b>'+esc((l.t==='CDOE'?'CDOE ':'CEOS ')+l.n+(l.e?' · '+l.e:''))+'</b><div class="s">'+l.lat.toFixed(6)+', '+l.lng.toFixed(6)+(l.end?' · '+esc(l.end):'')+'</div>'+(l.obs?'<div class="s">'+esc(l.obs)+'</div>':'')+(l.org?'<div class="s">Origem: '+({gps:'GPS',maps:'Google Maps',manual:'digitado',geocod:'geocodificação (aproximada)'}[l.org]||esc(l.org))+'</div>':'')+'<div class="row"><button id="me">Editar</button><button id="mg">Maps</button><button id="mr">🧭 Navegar</button></div>';
+  const u=p=>abrirUrl('https://www.google.com/maps/'+p+l.lat+','+l.lng);
+  $('#me').onclick=()=>{$('#msheet').style.display='none';openLoc(l.t,l.e,l.n)};
+  $('#mg').onclick=()=>u('search/?api=1&query=');$('#mr').onclick=()=>u('dir/?api=1&travelmode=driving&destination=');
+}
+function openMap(){
+  M.pts=[...LOC.values()].filter(l=>l.lat!=null);M.sel=null;info();
+  $('#msheet').style.display='block';
+  const cv=$('#cv'),d=devicePixelRatio||1;cv.width=cv.clientWidth*d;cv.height=cv.clientHeight*d;
+  $('#mm').textContent=M.pts.length?M.pts.length+' ponto(s). Arraste para mover e toque num ponto para ver os detalhes. Azul: CDOE; laranja: CEOS; círculo vazio: posição aproximada.':'Nenhuma CDOE/CEOS com coordenadas ainda. Registre pela tela de um registro, nos botões 📍.';
+  fit();draw();
+}
+function pick(e){
+  const cv=$('#cv'),r=cv.getBoundingClientRect(),d=devicePixelRatio||1,mx=(e.clientX-r.left)*d,my=(e.clientY-r.top)*d;
+  let b=null,bd=(28*d)**2;
+  for(const l of M.pts){const [x,y]=pr(l),dx=cv.width/2+(x-M.cx)*M.s-mx,dy=cv.height/2+(y-M.cy)*M.s-my,dd=dx*dx+dy*dy;if(dd<bd){bd=dd;b=l}}
+  M.sel=b;draw();info();
+}
+$('#cv').addEventListener('pointerdown',e=>{dr={x:e.clientX,y:e.clientY,mv:0};e.target.setPointerCapture(e.pointerId)});
+$('#cv').addEventListener('pointermove',e=>{if(!dr)return;const d=devicePixelRatio||1,dx=e.clientX-dr.x,dy=e.clientY-dr.y;dr.mv+=Math.abs(dx)+Math.abs(dy);M.cx-=dx*d/M.s;M.cy-=dy*d/M.s;dr.x=e.clientX;dr.y=e.clientY;draw()});
+$('#cv').addEventListener('pointerup',e=>{if(dr&&dr.mv<8)pick(e);dr=null});
+$('#cv').addEventListener('wheel',e=>{e.preventDefault();M.s*=e.deltaY<0?1.2:1/1.2;draw()},{passive:false});
+$('#mz1').onclick=()=>{M.s*=1.5;draw()};$('#mz2').onclick=()=>{M.s/=1.5;draw()};$('#mf').onclick=()=>{fit();draw()};
+$('#mx').onclick=()=>{$('#msheet').style.display='none'};
+$('#mex').onclick=async()=>{
+  const L=[...LOC.values()];if(!L.length){$('#mm').textContent='Nada para exportar.';return}
+  const csv='\uFEFF'+['Tipo,Estação,Nome,Latitude,Longitude,Endereço,Observação,Atualizado_em,Origem'].concat(L.map(l=>[l.t,l.e,l.n,l.lat,l.lng,l.end,l.obs,l.ed,l.org||''].map(q).join(','))).join('\r\n');
+  try{const d=await claude.use('downloads');if(!d){$('#mm').textContent='Exportação indisponível aqui. Abra o app no Chrome.';return}
+    await d.save({filename:'NETWIN_AM_locais_'+new Date().toISOString().slice(0,10)+'.csv',data:new Blob([csv],{type:'text/csv'})});$('#mm').textContent='Arquivo de locais gerado.'}
+  catch(e){$('#mm').textContent=e&&e.code==='declined'?'Exportação cancelada.':'Não foi possível exportar.'}
+};
+$('#bm').onclick=openMap;
+
+async function importLoc(head,body){
+  const H={};head.forEach((h,j)=>H[String(h).trim()]=j);
+  const g=(b,n)=>H[n]==null||b[H[n]]==null?'':String(b[H[n]]).trim();
+  const novos=[];let pul=0,inv=0;
+  for(const b of body){
+    const t=g(b,'Tipo').toUpperCase(),e=g(b,'Estação'),n=g(b,'Nome'),la=lnum(g(b,'Latitude')),ln=lnum(g(b,'Longitude'));
+    if(!n||!(t==='CDOE'||t==='CEOS')||!isFinite(la)||!isFinite(ln)||Math.abs(la)>90||Math.abs(ln)>180){inv++;continue}
+    const k=lkey(t,e,n),old=LOC.get(k);
+    if(old&&old.lat!=null&&!/aproximad/i.test(old.obs||'')){pul++;continue}
+    const l={k,t,e:t==='CDOE'?e:'',n,lat:la,lng:ln,end:g(b,'Endereço'),obs:g(b,'Observação'),ed:g(b,'Atualizado_em')||new Date().toISOString(),org:g(b,'Origem')||(/aproximad/i.test(g(b,'Observação'))?'geocod':'')};
+    LOC.set(k,l);novos.push(l);
+  }
+  let msg=novos.length.toLocaleString('pt-BR')+' locais importados';
+  if(pul)msg+=' · '+pul+' mantidos (já confirmados por GPS)';
+  if(inv)msg+=' · '+inv+' linhas ignoradas';
+  if(db&&novos.length){try{await new Promise((ok,no)=>{const t=db.transaction('loc','readwrite'),s=t.objectStore('loc');for(const l of novos)s.put(l);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){msg+=' · não foi possível salvar no aparelho'}}
+  apply();$('#st').textContent=msg+'.';
+}
+
+/* Importação */
+function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);if(q){if(c===34){if(t.charCodeAt(i+1)===34){f+='"';i++}else q=false}else f+=t[i]}else if(c===34)q=true;else if(c===44){row.push(f);f='' }else if(c===10){row.push(f);out.push(row);row=[];f=''}else if(c!==13)f+=t[i]}if(f||row.length){row.push(f);out.push(row)}return out}
+const tick=()=>new Promise(r=>setTimeout(r,30));
+async function importFile(file){
+  const st=$('#st');
+  try{
+    st.textContent='Lendo arquivo…';await tick();
+    let head,body;
+    if(/\.csv$/i.test(file.name)){
+      const rows=parseCSV((await file.text()).replace(/^\uFEFF/,''));head=rows[0];body=rows.slice(1);
+    }else{
+      if(!window.XLSX){st.textContent='Biblioteca de planilhas indisponível. Use o arquivo CSV.';return}
+      st.textContent='Lendo planilha (pode demorar com muitas linhas)…';await tick();
+      const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellFormula:false,cellStyles:false});
+      const a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:false});head=a[0];body=a.slice(1);
+    }
+    const ix={};head.forEach((h,j)=>ix[String(h).trim()]=j);
+    if(ix['Capacidade']!=null&&ix['CDOE']!=null){await importCDOE(head,body);return}
+    if(ix['Latitude']!=null&&ix['Tipo']!=null&&ix['Nome']!=null){await importLoc(head,body);return}
+    const ei=ix['Atualizado_em'];
+    if(F.filter(([k,l,h])=>ix[h]==null).length>8){st.textContent='Cabeçalhos não reconhecidos. Use o arquivo NETWIN_AM_app.csv.';return}
+    st.textContent='Organizando registros…';await tick();
+    const out=[];let id=1;
+    for(const b of body){
+      if(b.length<3)continue;
+      const r={id:id++};
+      for(const [k,l,h] of F){const v=ix[h]==null?'':b[ix[h]];r[k]=v==null?'':String(v).trim()}
+      if(ei!=null&&b[ei])r.ed=b[ei];
+      out.push(r);
+    }
+    R=out;
+    if(db){st.textContent='Salvando no aparelho…';await tick();try{await bulk(R)}catch(e){st.textContent='Não foi possível salvar no aparelho; os dados valem só nesta sessão.'}}
+    rebuild();
+  }catch(e){st.textContent='Erro ao importar: '+(e&&e.message||e)}
+}
+
+/* Exportação */
+const q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"';
+async function exportCSV(onlyEd){
+  const rows=R.filter(r=>!onlyEd||r.ed);
+  const csv='\uFEFF'+[F.map(f=>q(f[2])).concat(['"Atualizado_em"']).join(',')].concat(rows.map(r=>F.map(f=>q(r[f[0]])).concat([q(r.ed||'')]).join(','))).join('\r\n');
+  const name=(onlyEd?'NETWIN_AM_alteracoes_':'NETWIN_AM_completo_')+new Date().toISOString().slice(0,10)+'.csv';
+  try{
+    const d=await claude.use('downloads');
+    if(!d){$('#st').textContent='Exportação indisponível nesta tela. Abra o link do app no navegador do celular.';return}
+    await d.save({filename:name,data:new Blob([csv],{type:'text/csv'})});
+    $('#st').textContent='Arquivo gerado: '+name;
+  }catch(e){$('#st').textContent=e&&e.code==='declined'?'Exportação cancelada.':'Não foi possível exportar ('+(e&&e.code||'erro')+'). Tente abrir o app no navegador.'}
+}
+
+/* Eventos */
+$('#q').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(apply,180)});
+['#fe','#fb','#fo','#fp','#fd'].forEach(s=>$(s).addEventListener('change',apply));
+$('#list').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openSheet(+c.dataset.i)});
+$('#more').onclick=()=>{N+=40;render()};
+$('#bn').onclick=()=>openSheet(-1);
+let impArmed=false;
+$('#bi').onclick=()=>{
+  const n=R.filter(r=>r.ed).length;
+  if(n&&!impArmed){impArmed=true;$('#st').textContent=n+' registro(s) editado(s) serão substituídos pela importação. Exporte antes ou toque em Importar de novo para continuar.';setTimeout(()=>{impArmed=false},8000);return}
+  impArmed=false;$('#file').click();
+};
+$('#file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f)};
+$('#x').onclick=closeSheet;$('#save').onclick=saveRow;
+$('#bx').onclick=()=>{const n=R.filter(r=>r.ed).length;if(!R.length)return;exportCSV(n>0&&$('#fd').checked)};
+let armed=false;
+$('#del').onclick=()=>{
+  if(!armed){armed=true;$('#del').textContent='Toque de novo para confirmar';setTimeout(()=>{armed=false;$('#del').textContent='Excluir'},3500);return}
+  armed=false;const r=R[cur];R.splice(cur,1);rm(r.id);closeSheet();rebuild();
+};
+
+(async()=>{
+  try{db=await openDB();R=await getAll();R.sort((a,b)=>a.id-b.id);(await getLoc()).forEach(l=>LOC.set(l.k,l));(await getCD()).forEach(c=>CD.set(c.k,c))}catch(e){db=null;$('#st').textContent='Armazenamento local indisponível: os dados valem só nesta sessão.'}
+  R.length?rebuild():render();
+})();
+</script>
+</body>
+</html>
